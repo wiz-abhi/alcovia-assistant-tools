@@ -1,0 +1,4 @@
+__pycache__/
+.venv/
+actions_log.jsonl
+actions_log.tmp
