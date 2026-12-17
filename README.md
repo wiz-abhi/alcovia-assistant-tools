@@ -7,7 +7,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](#quick-start)
 [![Flask 3.0.3](https://img.shields.io/badge/Flask-3.0.3-000000?logo=flask)](requirements.txt)
 
-[Quick start](#quick-start) · [Design](#design) · [API](#api) · [Tests](#tests)
+[Quick start](#quick-start) · [Design](#design) · [Project structure](#project-structure) · [API](#api) · [Examples](#example-requests) · [Tests](#tests)
 
 </div>
 
@@ -40,6 +40,19 @@ flowchart LR
 - **Actions.** Rescheduling requires 12 hours’ notice on the current booking and allows three successful moves per student per request month. The service rejects nonfuture times, paused programmes, overlaps, and the Dec 30–Jan 3 break. Adjacent bookings are valid. Feedback and escalation remain available while paused and are recorded locally.
 - **Storage.** A lock serializes calls in one process. Successful actions update `actions_log.jsonl` atomically, and rescheduled sessions replay from it after restart. Reset removes the log and restores the original fixture state.
 
+## Project structure
+
+```text
+alcovia-assistant-tools/
+├── app.py              # Flask routes, access checks, and action log
+├── requirements.txt    # Python dependencies
+├── test_app.py         # HTTP contract and policy tests
+└── data/
+    ├── meta.json         # Fixed clock and timezone
+    ├── sample_calls.json # Official request and response pairs
+    └── *.json            # Student, family, coach, and programme fixtures
+```
+
 ## API
 
 | Endpoint | Behavior |
@@ -48,11 +61,23 @@ flowchart LR
 | `POST /tools/<name>` | Runs a read tool or records an action |
 | `POST /reset` | Resets the evaluator’s state |
 
-- **Read** · `list_students`, `get_roadmap`, `list_sessions`, `get_progress`, `search_faqs`
-- **Act** · `reschedule_session`, `escalate_to_coach`, `log_feedback`
+Success returns `ok: true` with `data`. Failure returns `ok: false` with an `error` containing `code` and `message`.
 
-Send `{"caller_id":"P001","role":"parent","args":{"student_id":"ST001"}}` to `POST /tools/get_roadmap`. Success returns `ok: true` with `data`. Failure returns `ok: false` with an `error` containing `code` and `message`. See the [sample calls](data/sample_calls.json) for response shapes.
+### Example requests
+
+Send each body as JSON with `Content-Type: application/json` to the listed path on `http://localhost:8000`. The last three examples record actions. Use `POST /reset` to restore the original fixtures before replaying them. See [the official samples](data/sample_calls.json) for expected responses.
+
+| POST path | JSON body |
+| --- | --- |
+| `/tools/list_students` | `{"caller_id": "P001", "role": "parent", "args": {}}` |
+| `/tools/get_roadmap` | `{"caller_id": "ST001", "role": "teen", "args": {"student_id": "ST001"}}` |
+| `/tools/list_sessions` | `{"caller_id": "ST001", "role": "teen", "args": {"student_id": "ST001", "status": "upcoming"}}` |
+| `/tools/get_progress` | `{"caller_id": "P012", "role": "parent", "args": {"student_id": "ST012", "from": "2026-11-01", "to": "2026-12-21"}}` |
+| `/tools/search_faqs` | `{"caller_id": "ST004", "role": "teen", "args": {"query": "how long is a mentor session"}}` |
+| `/tools/reschedule_session` | `{"caller_id": "P014", "role": "parent", "args": {"session_id": "S005", "new_datetime": "2026-12-28T17:30:00+05:30"}}` |
+| `/tools/escalate_to_coach` | `{"caller_id": "P009", "role": "parent", "args": {"student_id": "ST009", "reason": "mentor_change", "summary": "Parent asked to change Vivaan's mentor because the current session timings clash with his football practice. They prefer weekday evenings after 6 PM."}}` |
+| `/tools/log_feedback` | `{"caller_id": "ST010", "role": "teen", "args": {"student_id": "ST010", "text": "The last workshop was too fast. I could not finish the exercise."}}` |
 
 ## Tests
 
-Run `python -m unittest -v`. The [12 test groups](test_app.py) cover all eight supplied examples, 495 caller–student pairs, FAQ visibility, scheduling conflicts, and replay and reset. The [Flask service](app.py), [fixtures](data/), and [tests](test_app.py) are in the repository root.
+Run `python -m unittest -v`. The [12 test groups](test_app.py) cover all eight supplied examples, 495 caller–student pairs, FAQ visibility, scheduling conflicts, and replay and reset.
